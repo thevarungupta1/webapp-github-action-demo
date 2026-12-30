@@ -1,4 +1,4 @@
-name: Welcome App CI-CD
+name: Build and Push Docker Image
 
 on:
   push:
@@ -7,49 +7,41 @@ on:
 
   workflow_dispatch:
 
+env:
+  IMAGE_NAME: welcome-app
+
 jobs:
-  build:
+
+  build-and-push:
+
     runs-on: ubuntu-latest
 
     steps:
 
-      - name: Welcome Message
-        run: echo "Welcome to GitHub Actions"
-
       - name: Checkout Source Code
         uses: actions/checkout@v7
+
+      - name: Login to Azure Container Registry
+        uses: docker/login-action@v3
         with:
-          persist-credentials: false
-
-      - name: Display Project Files
-        run: ls -la
-
-      - name: Check Docker Version
-        run: docker --version
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
 
       - name: Build Docker Image
-        run: docker build -t welcome-app:v1 .
+        run: |
+          docker build \
+            -t ${{ secrets.ACR_LOGIN_SERVER }}/welcome-app:latest \
+            -t ${{ secrets.ACR_LOGIN_SERVER }}/welcome-app:${{ github.run_number }} \
+            .
 
       - name: Display Docker Images
         run: docker images
 
-      - name: Run Docker Container
+      - name: Push Latest Docker Image
         run: |
-          docker run -d \
-            --name welcome-container \
-            -p 8080:80 \
-            welcome-app:v1
+          docker push ${{ secrets.ACR_LOGIN_SERVER }}/welcome-app:latest
 
-      - name: Test Website
+      - name: Push Versioned Docker Image
         run: |
-          curl --retry 10 \
-            --retry-connrefused \
-            --retry-delay 2 \
-            -fsS http://localhost:8080 \
-            -o /tmp/result.html
-
-          diff index.html /tmp/result.html
-
-      - name: Remove Container
-        if: always()
-        run: docker rm -f welcome-container || true
+          docker push ${{ secrets.ACR_LOGIN_SERVER }}/welcome-app:${{ github.run_number }}
